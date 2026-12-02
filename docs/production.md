@@ -299,6 +299,22 @@ Production Compose сам задаёт `MINIAPP_URL` с доменом и пор
 каждом запросе к Admin API.
 
 Nginx проксирует `/api/v1/admin/` и `/api/v1/member/` в backend.
+
+### Ссылки на сезонные разделы
+
+Для ссылки из анонса настройте Main Mini App для бота в `@BotFather`.
+В качестве адреса укажите корень HTTPS-сайта miniapp с путём `/`.
+Для тестового бота используйте его собственное имя и доступный Telegram
+адрес тестового стенда. [Руководство Telegram](https://core.telegram.org/bots/webapps#launching-the-main-mini-app).
+
+- [Тайный Санта](https://t.me/hikari_secretary_bot?startapp=santa) открывает `/santa`.
+- [Выборы маскота](https://t.me/hikari_secretary_bot?startapp=mascot) открывает `/mascot`.
+
+Обе ссылки открывают режим участника, в том числе для администраторов.
+[Сценарий проверки в браузере](miniapp.md#локальная-проверка-сезонных-ссылок).
+
+### Напоминания и пропуск на встречу
+
 `REMINDER_OPTIONS_MINUTES` в корневом `.env` задаёт варианты напоминания
 для обоих интерфейсов. При отдельном `BOT_ENV_FILE` задайте боту те же
 значения. По умолчанию используется `30,60,120,360,1440`.
