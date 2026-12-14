@@ -34,7 +34,7 @@ person ── 1:1 ── telegram_identity
 
 | Сущность | Важные данные и ограничения |
 | --- | --- |
-| `people` | ФИО, гражданство РФ, статус студента ИТМО, `feedback_offers_enabled`, timestamps. |
+| `people` | ФИО, гражданство РФ, статус студента ИТМО, настройки отзывов (`feedback_offers_enabled`), напоминаний (`preferred_reminder_offset_minutes`) и видимости в списках встреч (`show_in_event_lists`). |
 | `telegram_identities` | `telegram_user_id BIGINT UNIQUE`, ссылка на человека, актуальные username и display name, `last_seen_at`. Username допускает `NULL`; отображаемое имя остаётся fallback. |
 | `events` | Название, `starts_at`, `ends_at`, состояние `active/cancelled/completed`, автор, timestamps. Проверка `starts_at < ends_at`; лимит пяти активных событий обеспечивается use case и конкурентно-безопасной операцией. |
 | `event_publication_references` | Необязательная связь мероприятия с публикацией. Для импортированных встреч хранит прежний `post_id` с признаком `legacy_sqlite`. |
@@ -43,6 +43,11 @@ person ── 1:1 ── telegram_identity
 | `feedback` | Автор, текст, время и необязательный `event_id`. `NULL event_id` обозначает общий отзыв. |
 | `outbox` | Задания на уведомление участников об отмене мероприятия. Backend сохраняет их в транзакции отмены. |
 | `audit_log` | Актор, действие, объект, timestamp и idempotency key; не используется как источник бизнес-состояния. |
+
+Миграция `000029` добавляет `people.show_in_event_lists` со значением
+`false` по умолчанию. Для предстоящей активной встречи Member API считает
+все записи со статусом `registered`. Имена и `username` из `telegram_identities`
+попадают в список, только если и зритель, и записавшийся включили показ профиля.
 
 Доступ к Admin API задаётся списком Telegram ID в `ADMIN_TELEGRAM_IDS`.
 Для кнопок и команд администратора бот использует соответствующий список `ADMIN_IDS`.

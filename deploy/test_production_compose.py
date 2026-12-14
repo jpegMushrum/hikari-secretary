@@ -23,6 +23,14 @@ class ProductionComposeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
 
+    def test_support_contact_is_forwarded_to_backend_in_both_stacks(self):
+        settings = {'SUPPORT_ADMIN_USERNAME': '@support_admin', 'FIRST_VISIT_ADMIN_USERNAME': 'pass_admin'}
+        for filename in ('docker-compose.bot-local.yml', 'docker-compose.production.yml'):
+            with self.subTest(filename=filename):
+                backend = self.compose_config(filename, settings=settings)['services']['backend']
+                for key, value in settings.items():
+                    self.assertEqual(backend['environment'].get(key), value)
+
     def test_local_ai_uses_configured_provider_target_and_schedule(self):
         settings = {
             'DEEPSEEK_API_KEY': 'local-test-key',
