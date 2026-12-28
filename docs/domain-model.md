@@ -34,7 +34,7 @@ person ── 1:1 ── telegram_identity
 
 | Сущность | Важные данные и ограничения |
 | --- | --- |
-| `people` | ФИО, гражданство РФ, статус студента ИТМО, настройки отзывов (`feedback_offers_enabled`), напоминаний (`preferred_reminder_offset_minutes`) и видимости в списках встреч (`show_in_event_lists`). |
+| `people` | ФИО, гражданство РФ, статус студента или сотрудника ИТМО, настройки отзывов (`feedback_offers_enabled`), напоминаний (`preferred_reminder_offset_minutes`) и видимости в списках встреч (`show_in_event_lists`). |
 | `telegram_identities` | `telegram_user_id BIGINT UNIQUE`, ссылка на человека, актуальные username и display name, `last_seen_at`. Username допускает `NULL`; отображаемое имя остаётся fallback. |
 | `events` | Название, `starts_at`, `ends_at`, состояние `active/cancelled/completed`, автор, timestamps. Проверка `starts_at < ends_at`; лимит пяти активных событий обеспечивается use case и конкурентно-безопасной операцией. |
 | `event_publication_references` | Необязательная связь мероприятия с публикацией. Для импортированных встреч хранит прежний `post_id` с признаком `legacy_sqlite`. |
