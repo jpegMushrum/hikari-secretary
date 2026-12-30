@@ -3,7 +3,7 @@
 ![Статус: работает](https://img.shields.io/badge/status-running-2EA44F)
 [![Bot 1.1.2](https://img.shields.io/badge/bot-1.1.2-5865F2)](https://github.com/jpegMushrum/hikari-secretary-bot/blob/main/CHANGELOG.md)
 [![Backend 0.7.0](https://img.shields.io/badge/backend-0.7.0-00ADD8)](https://github.com/jpegMushrum/hikari-secretary-backend/blob/main/README.md)
-[![Miniapp 0.5.0](https://img.shields.io/badge/miniapp-0.5.0-61DAFB)](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md)
+[![Miniapp 0.5.1](https://img.shields.io/badge/miniapp-0.5.1-61DAFB)](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md)
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
@@ -76,7 +76,7 @@ SQLite используется только для ручного перено�
 | --- | --- | --- |
 | [Бот](https://github.com/jpegMushrum/hikari-secretary-bot/blob/main/README.md) | `1.1.2` | Telegram-интерфейс и доставка сообщений |
 | [Backend](https://github.com/jpegMushrum/hikari-secretary-backend/blob/main/README.md) | `0.7.0` | Бизнес-логика, API, авторизация и PostgreSQL |
-| [Miniapp](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md) | `0.5.0` | Интерфейсы участника и администратора на React и TypeScript |
+| [Miniapp](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md) | `0.5.1` | Интерфейсы участника и администратора на React и TypeScript |
 
 Эти номера относятся к компонентам. Отдельная версия общего релиза платформы
 пока не назначена. Релизы backend, miniapp и изменения интеграции описаны
