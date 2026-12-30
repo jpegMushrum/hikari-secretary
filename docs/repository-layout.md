@@ -8,7 +8,7 @@
 | --- | --- |
 | [bot](https://github.com/jpegMushrum/hikari-secretary-bot) | Python/aiogram. Диалоги участников и администраторов, приём сообщений, доставка в Telegram. |
 | [backend](https://github.com/jpegMushrum/hikari-secretary-backend) | Go. Закрытый API бота, Admin API и Member API, бизнес-правила, PostgreSQL, миграции и отдельный импортёр SQLite. |
-| [miniapp](https://github.com/jpegMushrum/hikari-secretary-miniapp) | React/TypeScript. Режимы администратора и участника в Telegram, локальный браузерный вход для разработки. |
+| [miniapp](https://github.com/jpegMushrum/hikari-secretary-miniapp) | React/TypeScript. Интерфейсы администратора и участника в Telegram и в браузере. |
 | `deploy/` | Конфигурация production nginx, скрипты развёртывания и снимка SQLite, проверки. |
 | `.github/workflows/` | Интеграционные проверки зафиксированных сабмодулей и ручное развёртывание production из `main`. |
 | `docs/` | Архитектура, планы, руководства по эксплуатации. |
@@ -27,8 +27,8 @@ backend. Backend выдаёт их с авторизацией из локаль
 
 | Compose-файл в корне | Назначение |
 | --- | --- |
-| `docker-compose.production.yml` | PostgreSQL, миграции, backend, бот и miniapp через nginx с HTTPS. Для первого перехода со старой установки есть ручной профиль `legacy-import`. [Руководство](production.md) |
-| `docker-compose.bot-local.yml` | Локальный PostgreSQL, backend, браузерный вход через dev gateway и miniapp. Полный запуск также включает тестового бота с доставкой в Telegram. [Локальный запуск](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md) |
+| `docker-compose.production.yml` | PostgreSQL, миграции, backend, бот и nginx с отдельными HTTPS-доменами для Mini App и веб-панели. Для первого перехода со старой установки есть ручной профиль `legacy-import`. [Руководство](production.md) |
+| `docker-compose.bot-local.yml` | Локальный PostgreSQL, backend, Mini App с тестовыми профилями и отдельный адрес веб-входа через Telegram. Полный запуск также включает тестового бота с доставкой в Telegram. [Локальный запуск](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md) |
 
 CI корневого репозитория проверяет компоненты на коммитах, зафиксированных
 в проверяемом коммите платформы. Production получает образы из GHCR по digest.

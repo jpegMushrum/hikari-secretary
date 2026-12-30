@@ -2,8 +2,8 @@
 
 ![Статус: работает](https://img.shields.io/badge/status-running-2EA44F)
 [![Bot 1.1.2](https://img.shields.io/badge/bot-1.1.2-5865F2)](https://github.com/jpegMushrum/hikari-secretary-bot/blob/main/CHANGELOG.md)
-[![Backend 0.6.8](https://img.shields.io/badge/backend-0.6.8-00ADD8)](https://github.com/jpegMushrum/hikari-secretary-backend/blob/main/README.md)
-[![Miniapp 0.4.10](https://img.shields.io/badge/miniapp-0.4.10-61DAFB)](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md)
+[![Backend 0.7.0](https://img.shields.io/badge/backend-0.7.0-00ADD8)](https://github.com/jpegMushrum/hikari-secretary-backend/blob/main/README.md)
+[![Miniapp 0.5.0](https://img.shields.io/badge/miniapp-0.5.0-61DAFB)](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md)
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
@@ -17,6 +17,7 @@
 
 [Канал клуба](https://t.me/Hikari_ITMO) ·
 [Telegram-бот](https://t.me/hikari_secretary_bot) ·
+[Веб-панель](https://hikari-club.com) ·
 [Документация](docs/README.md) ·
 [История релизов](CHANGELOG.md) ·
 [Планы платформы](docs/roadmap.md)
@@ -74,8 +75,8 @@ SQLite используется только для ручного перено�
 | Компонент | Версия, указанная в проекте | Назначение |
 | --- | --- | --- |
 | [Бот](https://github.com/jpegMushrum/hikari-secretary-bot/blob/main/README.md) | `1.1.2` | Telegram-интерфейс и доставка сообщений |
-| [Backend](https://github.com/jpegMushrum/hikari-secretary-backend/blob/main/README.md) | `0.6.8` | Бизнес-логика, API, авторизация и PostgreSQL |
-| [Miniapp](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md) | `0.4.10` | Интерфейсы участника и администратора на React и TypeScript |
+| [Backend](https://github.com/jpegMushrum/hikari-secretary-backend/blob/main/README.md) | `0.7.0` | Бизнес-логика, API, авторизация и PostgreSQL |
+| [Miniapp](https://github.com/jpegMushrum/hikari-secretary-miniapp/blob/main/README.md) | `0.5.0` | Интерфейсы участника и администратора на React и TypeScript |
 
 Эти номера относятся к компонентам. Отдельная версия общего релиза платформы
 пока не назначена. Релизы backend, miniapp и изменения интеграции описаны
@@ -89,12 +90,22 @@ SQLite используется только для ручного перено�
 # Локальная проверка с тестовым ботом
 docker compose -f docker-compose.bot-local.yml up -d --build
 
-# Только браузерная панель с локальным API
+# Только веб-интерфейс с локальным API
 docker compose -f docker-compose.bot-local.yml up -d --build miniapp
 ```
 
-Это два самостоятельных стека. Локальный открывает miniapp на
-`localhost:5173`; production использует HTTPS с настраиваемыми портами.
+Локальная сборка с тестовыми профилями доступна на [localhost:5173](http://localhost:5173).
+Для входа через Telegram добавьте в `hosts` строку `127.0.0.1 dev.hikari-club.com`.
+Откройте [dev.hikari-club.com:5175](https://dev.hikari-club.com:5175)
+после настройки Telegram Login в `backend/.env` и запуска с обоими env-файлами.
+Локальный HTTPS использует самоподписанный сертификат.
+
+```sh
+docker compose --env-file backend/.env --env-file .env -f docker-compose.bot-local.yml up -d --build
+```
+
+Для production предусмотрены веб-вход на `hikari-club.com` и отдельный
+адрес Mini App в Telegram на `miniapp.hikari-club.com`. Оба используют HTTPS на порту 443.
 Production обновляется по ручному запуску GitHub Actions из `main`
 после настройки окружения `production`. Сервер загружает готовые образы из GHCR
 по digest и применяет миграции PostgreSQL. Для первого переноса SQLite

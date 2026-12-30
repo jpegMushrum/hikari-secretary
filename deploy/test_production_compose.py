@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -59,14 +60,23 @@ class ProductionComposeTests(unittest.TestCase):
         db_name = services['database']['environment']['POSTGRES_DB']
         self.assertIn(f'/{db_name}?', services['backend']['environment']['DATABASE_URL'])
         self.assertEqual(config['volumes']['postgres_data']['name'], 'hikari-miniapp-dev_postgres_data')
-        self.assertEqual({int(p['published']) for p in services['miniapp']['ports']}, {5173})
+        self.assertEqual({int(p['published']) for p in services['miniapp']['ports']}, {5173, 5175})
+        self.assertTrue(all(p['host_ip'] == '127.0.0.1' for p in services['miniapp']['ports']))
+        self.assertEqual(services['backend']['environment']['WEB_ORIGIN'], 'https://dev.hikari-club.com:5175')
+        self.assertEqual(services['miniapp']['build']['target'], 'local')
         self.assertEqual(sorted(p.name for p in root.glob('*compose*.yml')), ['docker-compose.bot-local.yml', 'docker-compose.production.yml'])
+
+    def test_browser_admins_use_backend_allowlist_instead_of_gateway_identity(self):
+        config = self.compose_config('docker-compose.bot-local.yml', settings={
+            'ADMIN_TELEGRAM_IDS': '999', 'ADMIN_IDS': '888',
+        })
+        self.assertEqual(config['services']['backend']['environment']['ADMIN_TELEGRAM_IDS'], '999')
 
     def test_nginx_template_keeps_runtime_variables_and_requires_certificate(self):
         root = Path(__file__).resolve().parents[1]
         template = root / 'deploy' / 'nginx.production.conf.template'
         script = """
-envsubst '${MINIAPP_DOMAIN} ${MINIAPP_HTTPS_PORT}' < /template > /etc/nginx/conf.d/default.conf
+envsubst '${MINIAPP_DOMAIN} ${MINIAPP_HTTPS_PORT} ${WEB_DOMAIN}' < /template > /etc/nginx/conf.d/default.conf
 cat /etc/nginx/conf.d/default.conf
 nginx -t
 """
@@ -74,15 +84,86 @@ nginx -t
             'docker', 'run', '--rm', '--entrypoint', 'sh',
             '--add-host', 'backend:127.0.0.1',
             '-e', 'MINIAPP_DOMAIN=hikari.jpegmushrum.ru', '-e', 'MINIAPP_HTTPS_PORT=8443',
+            '-e', 'WEB_DOMAIN=club.test',
             '--mount', f'type=bind,source={template},target=/template,readonly',
             'nginx:1.28-alpine', '-ec', script,
         ], check=False, capture_output=True, text=True)
-        self.assertIn('https://hikari.jpegmushrum.ru:8443$request_uri', result.stdout)
+        self.assertIn('server_name hikari.jpegmushrum.ru club.test;', result.stdout)
+        self.assertIn('https://$host:8443$request_uri', result.stdout)
         self.assertIn('try_files $uri', result.stdout)
         self.assertNotIn('${MINIAPP_', result.stdout)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('cannot load certificate', result.stderr)
         self.assertIn('/etc/hikari/tls/fullchain.pem', result.stderr)
+
+    def test_web_and_miniapp_use_distinct_credentials_on_the_same_https_port(self):
+        template = Path(__file__).with_name('nginx.production.conf.template').resolve()
+        services = self.production_services(settings={
+            'WEB_DOMAIN': 'club.test', 'MINIAPP_DOMAIN': 'mini.club.test', 'MINIAPP_HTTPS_PORT': '8443',
+        })
+        self.assertEqual(services['backend']['environment']['WEB_ORIGIN'], 'https://club.test:8443')
+        self.assertEqual(services['bot']['environment']['MINIAPP_URL'], 'https://mini.club.test:8443')
+        env = services['miniapp']['environment']
+        # Isolated container with a loopback upstream that echoes the forwarded headers.
+        script = r"""
+/docker-entrypoint.d/20-envsubst-on-templates.sh
+echo '<head></head>' > /usr/share/nginx/html/index.html
+cat > /etc/nginx/conf.d/mock.conf <<'EOF'
+server {
+    listen 8080;
+    access_log off;
+    return 200 "$http_host|$http_authorization|$http_cookie|$http_origin|$http_x_hikari_csrf";
+}
+EOF
+nginx
+curl -fsS http://127.0.0.1/healthz | grep -q '^ok$'
+request() {
+    domain=$1
+    url="https://$domain$2"
+    shift 2
+    curl -sS --resolve "$domain:443:127.0.0.1" --cacert /etc/hikari/tls/fullchain.pem \
+        -H "Host: $domain:8443" -H 'Authorization: tma init' -H 'Cookie: sid=test' \
+        -H "Origin: https://$domain:8443" -H 'X-Hikari-CSRF: token' "$url" "$@"
+}
+for host in club.test mini.club.test; do
+    curl -sS -H "Host: $host" -I http://127.0.0.1/events | grep -q "Location: https://$host:8443/events"
+    request "$host" /events -i > "/tmp/$host"
+    for path in /internal/secret /api/dev/user /api/v1/auth/other /api/v1/auth/telegram/extra; do
+        test "$(request "$host" "$path" -o /dev/null -w '%{http_code}')" = 404
+    done
+done
+grep -q '<meta name="hikari-mode" content="web"></head>' /tmp/club.test
+grep -q 'X-Frame-Options: DENY' /tmp/club.test
+grep -q '<head></head>' /tmp/mini.club.test
+if grep -q 'X-Frame-Options' /tmp/mini.club.test; then exit 1; fi
+for path in /api/v1/admin/me /api/v1/member/me; do
+    test "$(request club.test "$path")" = 'club.test:8443||sid=test|https://club.test:8443|token'
+    test "$(request mini.club.test "$path")" = 'mini.club.test:8443|tma init||https://mini.club.test:8443|token'
+done
+for path in telegram 'telegram/callback?code=private-code&state=private-state' logout; do
+    request club.test "/api/v1/auth/$path" -fi > /tmp/response
+    grep -q 'Cache-Control: no-store' /tmp/response
+    grep -q 'sid=test' /tmp/response
+    test "$(request mini.club.test "/api/v1/auth/$path" -o /dev/null -w '%{http_code}')" = 404
+done
+"""
+        openssl = shutil.which('openssl') or 'C:/Program Files/Git/usr/bin/openssl.exe'
+        with tempfile.TemporaryDirectory() as tls:
+            subprocess.run([
+                openssl, 'req', '-x509', '-nodes', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
+                '-subj', '/CN=club.test', '-addext', 'subjectAltName=DNS:club.test,DNS:mini.club.test',
+                '-days', '1', '-keyout', 'privkey.pem', '-out', 'fullchain.pem',
+            ], cwd=tls, check=True, capture_output=True)
+            result = subprocess.run([
+                'docker', 'run', '--rm', '--network', 'none', '--add-host', 'backend:127.0.0.1',
+                *[arg for key, value in env.items() for arg in ('-e', f'{key}={value}')],
+                '--mount', f'type=bind,source={template},target=/etc/nginx/templates/default.conf.template,readonly',
+                '--mount', f'type=bind,source={tls},target=/etc/hikari/tls,readonly',
+                'nginx:1.28-alpine', 'sh', '-ec', script,
+            ], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for secret in ('private-code', 'private-state'):
+            self.assertNotIn(secret, result.stdout + result.stderr)
 
     def production_services(self, *profile_options, settings=None):
         return self.compose_config('docker-compose.production.yml', *profile_options, settings=settings)['services']
@@ -104,7 +185,7 @@ nginx -t
             self.assertFalse(services[service].get('ports'))
         web = services['miniapp']
         self.assertEqual({int(p['published']) for p in web['ports']}, {880, 8443})
-        self.assertEqual(services['bot']['environment']['MINIAPP_URL'], 'https://hikari.jpegmushrum.ru:8443')
+        self.assertEqual(services['bot']['environment']['MINIAPP_URL'], 'https://miniapp.hikari-club.com:8443')
 
     def test_journal_tags_are_scoped_to_the_production_project(self):
         for project in ('hikari-secretary', 'isolated-restore'):

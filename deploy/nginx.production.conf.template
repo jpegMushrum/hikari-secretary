@@ -1,14 +1,50 @@
+# Never log the query string or Referer (Telegram sends code and state in the URL).
+log_format hikari '$remote_addr [$time_local] "$request_method $uri" $status $body_bytes_sent';
+limit_req_zone $binary_remote_addr zone=hikari_login:1m rate=2r/s;
+
+map $host $hikari_site {
+    default "";
+    ${MINIAPP_DOMAIN} miniapp;
+    ${WEB_DOMAIN} web;
+}
+map $hikari_site $hikari_auth {
+    default "";
+    miniapp $http_authorization;
+}
+map $hikari_site $hikari_cookie {
+    default "";
+    web $http_cookie;
+}
+map $hikari_site $hikari_meta {
+    default "";
+    web '<meta name="hikari-mode" content="web">';
+}
+map $hikari_site $hikari_frame_options {
+    default "";
+    web DENY;
+}
+map "$status:$uri" $hikari_cache {
+    default no-cache;
+    ~^...:/api/ no-store;
+    ~^(200|206|304):/assets/ 'public, max-age=31536000, immutable';
+}
+
 server {
     listen 80;
-    server_name ${MINIAPP_DOMAIN};
+    server_name ${MINIAPP_DOMAIN} ${WEB_DOMAIN};
+    access_log /var/log/nginx/access.log hikari;
     server_tokens off;
     location = /healthz { access_log off; return 200 'ok'; }
-    location / { return 308 https://${MINIAPP_DOMAIN}:${MINIAPP_HTTPS_PORT}$request_uri; }
+    location / {
+        if ($hikari_site = "") { return 404; }
+        return 308 https://$host:${MINIAPP_HTTPS_PORT}$request_uri;
+    }
 }
 
 server {
     listen 443 ssl;
-    server_name ${MINIAPP_DOMAIN};
+    server_name ${MINIAPP_DOMAIN} ${WEB_DOMAIN};
+    access_log /var/log/nginx/access.log hikari;
     ssl_certificate /etc/hikari/tls/fullchain.pem;
     ssl_certificate_key /etc/hikari/tls/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
@@ -18,30 +54,40 @@ server {
     root /usr/share/nginx/html;
     index index.html;
     client_max_body_size 11m;
+    if ($hikari_site = "") { return 404; }
+    add_header Cache-Control $hikari_cache always;
     add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy same-origin always;
+    add_header Referrer-Policy no-referrer always;
+    add_header X-Frame-Options $hikari_frame_options always;
+
+    proxy_set_header Host $http_host;
+    proxy_set_header Authorization $hikari_auth;
+    proxy_set_header Cookie $hikari_cookie;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header X-Hikari-CSRF $http_x_hikari_csrf;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+
     location = /healthz { access_log off; return 200 'ok'; }
+    location ~ ^/api/v1/auth/(telegram(/callback)?|logout)$ {
+        if ($hikari_site != web) { return 404; }
+        limit_req zone=hikari_login burst=20 nodelay;
+        limit_req_status 429;
+        # Upstream errors can include the full request line, even with a safe access log.
+        error_log /dev/null;
+        proxy_pass http://backend:8080;
+    }
     location ~ ^/api/v1/(admin|member)/ {
         proxy_pass http://backend:8080;
-        proxy_set_header Host $host;
-        proxy_set_header Authorization $http_authorization;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        add_header Cache-Control no-store always;
-        add_header X-Content-Type-Options nosniff always;
     }
     location /api/ { return 404; }
     location /internal/ { return 404; }
     location ~ /\. { return 404; }
     location /assets/ {
         try_files $uri =404;
-        expires 1y;
-        add_header Cache-Control 'public, immutable';
-        add_header X-Content-Type-Options nosniff always;
     }
     location / {
+        sub_filter '</head>' '$hikari_meta</head>';
         try_files $uri /index.html;
-        add_header Cache-Control no-cache;
-        add_header X-Content-Type-Options nosniff always;
     }
 }

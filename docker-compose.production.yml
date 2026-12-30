@@ -88,6 +88,7 @@ services:
       SUPPORT_ADMIN_USERNAME: ${SUPPORT_ADMIN_USERNAME:-}
       TARGETS_PATH: /app/targets.json
       APP_ENV: production
+      WEB_ORIGIN: https://${WEB_DOMAIN:-hikari-club.com}:${MINIAPP_HTTPS_PORT:-8443}
     volumes:
     - ${BOT_TARGETS_FILE:-./targets.json}:/app/targets.json:ro
     - ${BOT_DATA_DIR:-./data}:/app/data
@@ -117,7 +118,7 @@ services:
     - ${BOT_ENV_FILE:-./.env}
     environment:
       BACKEND_URL: http://backend:8080
-      MINIAPP_URL: https://${MINIAPP_DOMAIN:-hikari.jpegmushrum.ru}:${MINIAPP_HTTPS_PORT:-8443}
+      MINIAPP_URL: https://${MINIAPP_DOMAIN:-miniapp.hikari-club.com}:${MINIAPP_HTTPS_PORT:-8443}
     volumes:
     - ${BOT_DATA_DIR:-./data}:/app/data
     - ${BOT_TARGETS_FILE:-./targets.json}:/app/targets.json:ro
@@ -155,9 +156,10 @@ services:
       timeout: 3s
       retries: 10
     environment:
-      MINIAPP_DOMAIN: ${MINIAPP_DOMAIN:-hikari.jpegmushrum.ru}
+      MINIAPP_DOMAIN: ${MINIAPP_DOMAIN:-miniapp.hikari-club.com}
       MINIAPP_HTTPS_PORT: ${MINIAPP_HTTPS_PORT:-8443}
-      NGINX_ENVSUBST_FILTER: ^MINIAPP_
+      WEB_DOMAIN: ${WEB_DOMAIN:-hikari-club.com}
+      NGINX_ENVSUBST_FILTER: ^(MINIAPP_|WEB_DOMAIN)
     ports:
     - ${MINIAPP_BIND_ADDRESS:-0.0.0.0}:${MINIAPP_HTTP_PORT:-880}:80
     - ${MINIAPP_BIND_ADDRESS:-0.0.0.0}:${MINIAPP_HTTPS_PORT:-8443}:443

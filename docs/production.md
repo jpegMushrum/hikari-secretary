@@ -224,19 +224,23 @@ Production Compose по умолчанию ищет его по пути `/etc/h
 - Внешний HTTPS-порт задаёт `MINIAPP_HTTPS_PORT` (по умолчанию `8443`),
   HTTP-порт — `MINIAPP_HTTP_PORT` (по умолчанию `880`). Оба должны быть
   свободны на выбранном адресе сервера. В контейнере nginx слушает 443 и 80.
-- HTTP перенаправляет на настроенный домен и HTTPS-порт с сохранением пути
-  и строки запроса. Путь `/healthz` отдаёт статус напрямую. Бот использует
-  тот же HTTPS-порт в кнопке miniapp.
+- Назначьте разные имена для `MINIAPP_DOMAIN` (Mini App в Telegram) и
+  `WEB_DOMAIN` (веб-панель со входом через Telegram). Оба имени используют
+  одинаковые порты. HTTP перенаправляет на HTTPS того же домена,
+  сохраняя путь и строку запроса. Путь `/healthz` отдаёт статус напрямую.
 - PostgreSQL, backend и внутренний Bot API не публикуются на хосте.
 - Nginx отдаёт собранный frontend и проксирует `/api/v1/admin/` и
-  `/api/v1/member/`.
+  `/api/v1/member/` на обоих доменах. Маршруты входа и выхода
+  `/api/v1/auth/telegram`, `/api/v1/auth/telegram/callback` и
+  `/api/v1/auth/logout` доступны на веб-домене.
   `/internal/`, остальные `/api/` и dev gateway недоступны.
-- Backend проверяет настоящую подпись Telegram initData и список админов.
-  Открытие URL в обычном браузере не даёт административного доступа.
+- Backend проверяет подпись Telegram initData на домене Mini App,
+  браузерную сессию на веб-домене и список администраторов для Admin API.
 - Бот использует polling; входящий webhook для него на этих портах не нужен.
 
-Каталог `MINIAPP_TLS_DIR` содержит `fullchain.pem` и
-`privkey.pem`. Он подключается read-only. Если Certbot создаёт симлинки,
+Каталог `MINIAPP_TLS_DIR` содержит один общий сертификат
+`fullchain.pem` и его ключ `privkey.pem`. Сертификат должен покрывать оба
+имени в SAN. Каталог подключается read-only. Если Certbot создаёт симлинки,
 нужно предоставить nginx доступ к их целевым файлам либо устанавливать
 реальные файлы в этот каталог. Приватный ключ, `.env` и данные не коммитятся.
 По умолчанию `./data-tls` уже исключён из Git правилом `data*/`.
@@ -260,12 +264,14 @@ Telegram в `targets.json` — по `targets.example.json`. При обновл�
 сохраняйте рабочие файлы. Production Compose по умолчанию читает настройки
 бота из корневого `.env`.
 
-Пример сетевых настроек и путей с портами по умолчанию:
+Пример сетевых настроек для доменов клуба. Укажите стандартные порты 443
+и 80 в корневом `.env` для адресов без номера порта.
 
 ```dotenv
-MINIAPP_DOMAIN=hikari.jpegmushrum.ru
-MINIAPP_HTTP_PORT=880
-MINIAPP_HTTPS_PORT=8443
+MINIAPP_DOMAIN=miniapp.hikari-club.com
+WEB_DOMAIN=hikari-club.com
+MINIAPP_HTTP_PORT=80
+MINIAPP_HTTPS_PORT=443
 MINIAPP_BIND_ADDRESS=0.0.0.0
 MINIAPP_TLS_DIR=./data-tls
 LEGACY_DATA_DIR=./data
@@ -282,7 +288,24 @@ BOT_DATA_DIR=./data
 `ADMIN_TELEGRAM_IDS` и `BOT_SERVICE_TOKEN`. В корневом `.env` должны быть
 тот же токен бота, тот же service token и соответствующий `ADMIN_IDS`.
 Нельзя переносить фиктивные токены и dev admin ID из локального стенда.
-Production Compose сам задаёт `MINIAPP_URL` с доменом и портом.
+Production Compose сам задаёт `MINIAPP_URL` по `MINIAPP_DOMAIN`,
+`WEB_ORIGIN` по `WEB_DOMAIN` и использует `MINIAPP_HTTPS_PORT` для обоих.
+
+## Вход через Telegram в браузере
+
+1. Откройте Mini App @BotFather, выберите бота и раздел **Login Widget**.
+   Включите **OpenID Connect Login** и добавьте в **Redirect URIs** точный
+   URL возврата `https://hikari-club.com/api/v1/auth/telegram/callback`.
+   При другом внешнем HTTPS-порте укажите его в URL возврата.
+   [Официальная инструкция Telegram](https://core.telegram.org/bots/telegram-login).
+2. Сохраните выданные значения в `TELEGRAM_LOGIN_CLIENT_ID` и
+   `TELEGRAM_LOGIN_CLIENT_SECRET` в `backend/.env`. Для ссылки «Открыть бота»
+   там же можно задать `WEB_BOT_USERNAME`.
+   Если оба значения для входа отсутствуют, backend запустится, но веб-вход
+   будет недоступен. Если указано только одно, backend не запустится.
+3. Проверьте [вход через Telegram](miniapp.md#доступ-и-запуск) для участника и
+   администратора, сохранение входа при перезагрузке и выход из общей сессии
+   в нескольких вкладках.
 
 ## Кнопка «Панель клуба»
 
@@ -297,8 +320,6 @@ Production Compose сам задаёт `MINIAPP_URL` с доменом и пор
 администратора из `ADMIN_IDS` его кнопка открывает режим участника.
 Удалите его и из `ADMIN_TELEGRAM_IDS` backend, который проверяет роль при
 каждом запросе к Admin API.
-
-Nginx проксирует `/api/v1/admin/` и `/api/v1/member/` в backend.
 
 ### Ссылки на сезонные разделы
 
