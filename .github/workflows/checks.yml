@@ -27,6 +27,15 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U hikari -d hikari_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
+      s3mock:
+        image: adobe/s3mock:5.0.0
+        env:
+          COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: hikari-local
+        ports:
+          - 9090/tcp
+        options: >-
+          --health-cmd "wget --spider -q http://127.0.0.1:9090/favicon.ico"
+          --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,9 +45,12 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - name: Unit and PostgreSQL integration tests
+      - name: Unit and integration tests with PostgreSQL and S3Mock
         env:
           TEST_DATABASE_URL: postgres://hikari:ci-only@127.0.0.1:${{ job.services.database.ports['5432'] }}/hikari_test?sslmode=disable
+          MASCOT_MEDIA_TEST_ENDPOINT: http://127.0.0.1:${{ job.services.s3mock.ports['9090'] }}
+          TEST_ANNOUNCEMENT_S3_ENDPOINT: http://127.0.0.1:${{ job.services.s3mock.ports['9090'] }}
+          TEST_ANNOUNCEMENT_S3_BUCKET: hikari-local
         run: go test -count=1 -tags=integration ./...
 
   miniapp:

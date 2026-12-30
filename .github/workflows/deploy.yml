@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       publish_only:
-        description: 'Только собрать и опубликовать образы (без подключения к VPS)'
+        description: 'Подготовить образы без подключения к VPS'
+        type: boolean
+        default: false
+      force_rebuild:
+        description: 'Пересобрать все три образа с обновлением базовых образов'
         type: boolean
         default: false
 
@@ -40,22 +44,11 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ github.token }}
         run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Build and publish release images
+      - name: Reuse or publish release images
         id: publish
-        shell: bash
-        run: |
-          set -euo pipefail
-          for component in backend bot miniapp; do
-            image="ghcr.io/${GITHUB_REPOSITORY,,}-$component"
-            metadata="$RUNNER_TEMP/$component-metadata.json"
-            docker buildx build --platform linux/amd64 \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --metadata-file "$metadata" --push --tag "$image:$GITHUB_SHA" "$component"
-            digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")
-            printf '%s=%s@%s\n' "$component" "$image" "$digest" >> "$GITHUB_OUTPUT"
-            printf -- '- %s@%s\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
-          done
+        env:
+          FORCE_REBUILD: ${{ inputs.force_rebuild }}
+        run: python3 deploy/release_images.py
 
   deploy:
     if: ${{ !inputs.publish_only }}
