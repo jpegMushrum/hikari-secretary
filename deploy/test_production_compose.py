@@ -9,18 +9,18 @@ import unittest
 
 
 class ProductionComposeTests(unittest.TestCase):
-    def compose_config(self, filename, *options, settings=None):
+    def compose_config(self, filename, *options, settings=None, backend_env=''):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             (project / '.env').write_text('BOT_ENV_TEST_MARKER=from-root-file\n')
             (project / 'backend').mkdir()
-            (project / 'backend' / '.env').write_text('')
+            (project / 'backend' / '.env').write_text(backend_env)
             result = subprocess.run([
                 'docker', 'compose', '--project-directory', str(project),
                 '--env-file', str(root / '.env.example'), '-f', str(root / filename),
                 *options, 'config', '--format', 'json',
-            ], cwd=project, env={**os.environ, **(settings or {})}, capture_output=True, text=True)
+            ], cwd=project, env={**os.environ, 'SUPERADMIN_TELEGRAM_ID': '111', **(settings or {})}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
 
@@ -66,11 +66,27 @@ class ProductionComposeTests(unittest.TestCase):
         self.assertEqual(services['miniapp']['build']['target'], 'local')
         self.assertEqual(sorted(p.name for p in root.glob('*compose*.yml')), ['docker-compose.bot-local.yml', 'docker-compose.production.yml'])
 
-    def test_browser_admins_use_backend_allowlist_instead_of_gateway_identity(self):
+    def test_owner_is_separate_from_initial_administrators(self):
+        for filename in ('docker-compose.bot-local.yml', 'docker-compose.production.yml'):
+            config = self.compose_config(filename, settings={
+                'SUPERADMIN_TELEGRAM_ID': '555', 'ADMIN_IDS': '777,888', 'ADMIN_TELEGRAM_IDS': '',
+            })
+            env = config['services']['backend']['environment']
+            self.assertEqual(env['SUPERADMIN_TELEGRAM_ID'], '555')
+            self.assertEqual(env.get('ADMIN_TELEGRAM_IDS') or env.get('LEGACY_BOT_ADMIN_IDS'), '777,888')
+
+    def test_backend_legacy_list_takes_precedence_over_the_bot_list(self):
         config = self.compose_config('docker-compose.bot-local.yml', settings={
             'ADMIN_TELEGRAM_IDS': '999', 'ADMIN_IDS': '888',
         })
         self.assertEqual(config['services']['backend']['environment']['ADMIN_TELEGRAM_IDS'], '999')
+
+    def test_production_preserves_legacy_backend_alias(self):
+        config = self.compose_config('docker-compose.production.yml', settings={'ADMIN_IDS': '888'},
+                                     backend_env='ADMIN_IDS=999\n')
+        env = config['services']['backend']['environment']
+        self.assertEqual(env['ADMIN_IDS'], '999')
+        self.assertEqual(env['LEGACY_BOT_ADMIN_IDS'], '888')
 
     def test_nginx_template_keeps_runtime_variables_and_requires_certificate(self):
         root = Path(__file__).resolve().parents[1]

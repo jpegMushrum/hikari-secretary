@@ -88,6 +88,8 @@ services:
       SUPPORT_ADMIN_USERNAME: ${SUPPORT_ADMIN_USERNAME:-}
       TARGETS_PATH: /app/targets.json
       APP_ENV: production
+      SUPERADMIN_TELEGRAM_ID: ${SUPERADMIN_TELEGRAM_ID:?Set SUPERADMIN_TELEGRAM_ID in the root .env}
+      LEGACY_BOT_ADMIN_IDS: ${ADMIN_IDS:-}
       WEB_ORIGIN: https://${WEB_DOMAIN:-hikari-club.com}:${MINIAPP_HTTPS_PORT:-8443}
     volumes:
     - ${BOT_TARGETS_FILE:-./targets.json}:/app/targets.json:ro
